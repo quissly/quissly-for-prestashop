@@ -7,6 +7,7 @@ namespace Quissly\PrestaShop\Catalog;
 use Quissly\PrestaShop\MostLoved;
 use Quissly\PrestaShop\Platform\Db;
 use Quissly\PrestaShop\Platform\Settings;
+use Quissly\PrestaShop\Platform\Shop;
 use Quissly\PrestaShop\Platform\Text;
 use Quissly\PrestaShop\Sync\SyncStore;
 
@@ -68,7 +69,7 @@ final class MostLovedCards
             'title'       => (string) $product->name,
             'url'         => (string) $context->link->getProductLink($product),
             'image'       => $image,
-            'price'       => \Tools::displayPrice($price, $context->currency),
+            'price'       => Shop::price($price),
             'rating'      => $rating,
             'ratingCount' => $count,
             'variants'    => MostLoved::variantsLabel(self::combinations($id), self::firstOption($id), Text::t('quissly_search.sf_variants'), Text::t('quissly_search.sf_variants_plain')),

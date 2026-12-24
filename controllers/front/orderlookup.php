@@ -17,7 +17,8 @@ class QuisslyOrderlookupModuleFrontController extends ModuleFrontController
         $credentials = \Quissly\PrestaShop\Credentials::fromRegistry();
         if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !\Quissly\PrestaShop\Platform\Settings::on('enable_order_status') || !$credentials->isConfigured()) {
             http_response_code(404);
-            $this->ajaxDie('');
+            $this->ajaxRender('');
+            exit;
         }
         $ask = \Quissly\PrestaShop\Orders\LookupRules::verify(
             (string) file_get_contents('php://input', false, null, 0, \Quissly\PrestaShop\Orders\LookupRules::MAX_BODY + 1),
@@ -30,12 +31,15 @@ class QuisslyOrderlookupModuleFrontController extends ModuleFrontController
         // A nonce is a bucket that allows one use for 10 minutes.
         if ($ask === null || !$limiter->allow('order_nonce|' . $ask['nonce'], 1, 600, time())) {
             http_response_code(401);
-            $this->ajaxDie('');
+            $this->ajaxRender('');
+            exit;
         }
         if (!$limiter->allow('order_lookup', 60, 60, time())) {
             http_response_code(429);
-            $this->ajaxDie('');
+            $this->ajaxRender('');
+            exit;
         }
-        $this->ajaxDie((string) json_encode(\Quissly\PrestaShop\Orders\OrderLookup::answer($ask['order_number'], $ask['contact']), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        $this->ajaxRender((string) json_encode(\Quissly\PrestaShop\Orders\OrderLookup::answer($ask['order_number'], $ask['contact']), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        exit;
     }
 }

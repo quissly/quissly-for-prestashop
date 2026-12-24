@@ -44,6 +44,7 @@ class QuisslyMediaModuleFrontController extends ModuleFrontController
         http_response_code((int) $answer['status']);
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
-        $this->ajaxDie(json_encode($answer['body'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        $this->ajaxRender(json_encode($answer['body'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        exit;
     }
 }

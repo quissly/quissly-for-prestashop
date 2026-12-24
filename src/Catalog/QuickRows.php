@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Quissly\PrestaShop\Catalog;
 
 use Quissly\PrestaShop\Platform\Db;
+use Quissly\PrestaShop\Platform\Shop;
 
 /**
  * Quick Recommendations' rows (src/Quick/QuickEndpoint.php), in Quissly's order: each from the
@@ -53,8 +54,8 @@ final class QuickRows
                 'image_url'            => is_array($cover) && !empty($cover['id_image'])
                     ? (string) $context->link->getImageLink((string) $product->link_rewrite, (string) $cover['id_image'], \ImageType::getFormattedName('home'))
                     : '',
-                'price_label'          => $price > 0 ? (string) \Tools::displayPrice($price, $context->currency) : '',
-                'original_price_label' => $price > 0 && $before > $price ? (string) \Tools::displayPrice($before, $context->currency) : '',
+                'price_label'          => $price > 0 ? Shop::price($price) : '',
+                'original_price_label' => $price > 0 && $before > $price ? Shop::price($before) : '',
             ];
         }
 

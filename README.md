@@ -11,7 +11,7 @@ them on, voice search, image search and the QChat shopping assistant.
 
 ## Requirements
 
-- **PrestaShop 1.7.7 or newer** (tested on 1.7.7.8), one shop.
+- **PrestaShop 1.7.7 or newer** (tested on 1.7.7.8, 8.2.9 and 9.2.2), one shop.
 - **PHP 7.1 or newer**, with the `curl`, `openssl` and `json` extensions. Automatic updates also
   need `zip` and `sodium` (`sodium` is built into PHP 7.2 and newer; on 7.1 updates are installed
   by hand).

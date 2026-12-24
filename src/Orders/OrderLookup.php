@@ -39,7 +39,7 @@ final class OrderLookup
         $statuses = LookupRules::statuses(
             $state ? (bool) $state->paid : false,
             $state ? (bool) $state->shipped : false,
-            $state ? (bool) $state->delivered : false,
+            $current === (int) \Configuration::get('PS_OS_DELIVERED'), // an order state has no delivered flag
             in_array($current, [(int) \Configuration::get('PS_OS_CANCELED'), (int) \Configuration::get('PS_OS_ERROR')], true),
             $current === (int) \Configuration::get('PS_OS_REFUND')
         );

@@ -78,6 +78,14 @@ final class Shop
         return $out;
     }
 
+    /** A price as the shop shows it, in the shopper's currency (Tools::displayPrice is gone in PrestaShop 9). */
+    public static function price(float $price): string
+    {
+        $context = \Context::getContext();
+
+        return (string) \Tools::getContextLocale($context)->formatPrice($price, $context->currency->iso_code);
+    }
+
     /** An admin page of the module (or any admin controller), with its token. */
     public static function adminUrl(string $controller, array $params = []): string
     {

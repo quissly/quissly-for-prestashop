@@ -14,7 +14,8 @@ class QuisslyCronModuleFrontController extends ModuleFrontController
         header('Content-Type: application/json; charset=utf-8');
         if (!\Quissly\PrestaShop\Platform\Cron::valid((string) Tools::getValue('token'))) {
             header('HTTP/1.1 403 Forbidden');
-            $this->ajaxDie(json_encode(['ok' => false]));
+            $this->ajaxRender(json_encode(['ok' => false]));
+            exit;
         }
         // A storefront visit's background call (src/Platform/VisitTick) does not wait for this.
         ignore_user_abort(true);
@@ -23,7 +24,8 @@ class QuisslyCronModuleFrontController extends ModuleFrontController
         if (Tools::getValue('visit') === '1') {
             // Not the server's cron: it does not count as one, and stands aside while one runs.
             if ((int) ($store->getState('last_cron')['at'] ?? 0) >= time() - 600) {
-                $this->ajaxDie(json_encode(['ok' => true, 'skipped' => 'cron_running']));
+                $this->ajaxRender(json_encode(['ok' => true, 'skipped' => 'cron_running']));
+                exit;
             }
             $store->setState('last_visit_run', ['at' => time()]);
         } else {
@@ -44,6 +46,7 @@ class QuisslyCronModuleFrontController extends ModuleFrontController
         }
         // Last: an update replaces the module's files, and the rest of this request runs the old code.
         \Quissly\PrestaShop\Update\Updater::runIfDue($store, time());
-        $this->ajaxDie(json_encode(['ok' => true, 'sync' => $sync, 'events' => $events, 'showcase' => $showcase]));
+        $this->ajaxRender(json_encode(['ok' => true, 'sync' => $sync, 'events' => $events, 'showcase' => $showcase]));
+        exit;
     }
 }

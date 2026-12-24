@@ -46,6 +46,7 @@ class QuisslyEventModuleFrontController extends ModuleFrontController
         }
         http_response_code($status);
         header('Cache-Control: no-store');
-        $this->ajaxDie('');
+        $this->ajaxRender('');
+        exit;
     }
 }

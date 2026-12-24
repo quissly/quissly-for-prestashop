@@ -45,6 +45,7 @@ class AdminQuisslyBillingController extends ModuleAdminController
         }
         unset($answer['notice']);
         header('Content-Type: application/json; charset=utf-8');
-        $this->ajaxDie(json_encode($answer, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        $this->ajaxRender(json_encode($answer, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        exit;
     }
 }

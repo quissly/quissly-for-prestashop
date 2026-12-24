@@ -18,19 +18,23 @@ class QuisslyCartModuleFrontController extends ModuleFrontController
         header('Content-Type: application/json; charset=utf-8');
         if (Tools::getValue('op') === 'resolve') {
             header('Cache-Control: private, max-age=300');
-            $this->ajaxDie(json_encode((object) $this->resolve((string) Tools::getValue('ids', ''))));
+            $this->ajaxRender(json_encode((object) $this->resolve((string) Tools::getValue('ids', ''))));
+            exit;
         }
         header('Cache-Control: no-store');
         if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !hash_equals((string) Tools::getToken(false), (string) Tools::getValue('security_hash'))) {
             http_response_code(403);
-            $this->ajaxDie(json_encode(['ok' => false]));
+            $this->ajaxRender(json_encode(['ok' => false]));
+            exit;
         }
         // The shop-wide limit (src/StorefrontGuard), on top of the token.
         if (!\Quissly\PrestaShop\StorefrontGuard::allowedNow('cart_adjust')) {
             http_response_code(429);
-            $this->ajaxDie(json_encode(['ok' => false]));
+            $this->ajaxRender(json_encode(['ok' => false]));
+            exit;
         }
-        $this->ajaxDie(json_encode($this->update((string) Tools::getValue('product_id'), (int) Tools::getValue('delta'))));
+        $this->ajaxRender(json_encode($this->update((string) Tools::getValue('product_id'), (int) Tools::getValue('delta'))));
+        exit;
     }
 
     /** @return array<string, int|string> */

@@ -59,9 +59,10 @@ class AdminQuisslyConfigurationController extends ModuleAdminController
     public function ajaxProcessMostLovedSearch()
     {
         header('Content-Type: application/json; charset=utf-8');
-        $this->ajaxDie(json_encode(
+        $this->ajaxRender(json_encode(
             \Quissly\PrestaShop\Catalog\ProductLookup::search((string) Tools::getValue('q', ''), (int) Tools::getValue('page', 1)),
             JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE
         ));
+        exit;
     }
 }

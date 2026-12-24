@@ -54,7 +54,7 @@ final class SearchProvider implements ProductSearchProviderInterface
     /** @var callable|null test seam: Credentials -> client with qsearch() */
     private static $clientFactory;
 
-    public function __construct(ProductSearchProviderInterface $native = null)
+    public function __construct(?ProductSearchProviderInterface $native = null)
     {
         $this->native = $native;
     }
