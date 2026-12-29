@@ -129,9 +129,9 @@ final class SetupPage
             $body = '<div class="q-notice">' . self::e(self::t('quissly_search.su_current_plan', ['[plan]' => $plans['current']])) . '</div>';
             $bar = '<span class="q-actionbar__note">' . self::e($plans['current']) . '</span><button type="button" class="q-btn" data-q-plan-op="keep">' . self::e(self::t('quissly_search.su_continue')) . '</button>';
         } else {
-            $cadence = '<div class="q-plan-head__controls"><div class="q-cadence" role="radiogroup" aria-label="' . self::e(self::t('quissly_search.su_billing')) . '">'
+            $cadence = '<div class="q-plan-head__controls">' . (!$plans['annual'] ? '' : '<div class="q-cadence" role="radiogroup" aria-label="' . self::e(self::t('quissly_search.su_billing')) . '">'
                 . '<button type="button" role="radio" data-q-cadence="monthly" aria-checked="true"><strong>' . self::e(self::t('quissly_search.su_monthly')) . '</strong><small>' . self::e(self::t('quissly_search.su_monthly_sub')) . '</small></button>'
-                . '<button type="button" role="radio" data-q-cadence="annual" aria-checked="false"><strong>' . self::e(self::t('quissly_search.su_annual')) . '</strong><small data-q-saving></small></button></div>'
+                . '<button type="button" role="radio" data-q-cadence="annual" aria-checked="false"><strong>' . self::e(self::t('quissly_search.su_annual')) . '</strong><small data-q-saving></small></button></div>')
                 // How a paid plan is paid: an invoice (the default, no payment page) or a card.
                 . '<div class="q-pay-method"><label for="q-pay-method">' . self::e(self::t('quissly_search.su_payment')) . '</label>'
                 . '<select id="q-pay-method" data-q-pay-method><option value="invoice" selected>' . self::e(self::t('quissly_search.su_pay_invoice')) . '</option>'
@@ -151,7 +151,7 @@ final class SetupPage
                 foreach ($cards as $card) {
                     $body .= self::card($card);
                 }
-                $body .= '</div>' . self::compareTable($family, $cards) . '</div>';
+                $body .= '</div>' . self::compareTable($family, $cards, $plans['annual']) . '</div>';
             }
             $body .= '</div><div class="q-compare-row"><button type="button" class="q-btn q-btn--quiet q-btn--small" data-q-compare>'
                 . self::e(self::t('quissly_search.su_compare')) . '</button><span class="q-compare-row__note">' . self::e(self::t('quissly_search.su_not_sure')) . '</span></div>'
@@ -200,7 +200,7 @@ final class SetupPage
     }
 
     /** "Compare all features": the family's plans as a table, swapped in for the cards (direction 3a). */
-    private static function compareTable(string $family, array $cards): string
+    private static function compareTable(string $family, array $cards, bool $annual): string
     {
         $perMonth = ' <small>' . self::e(self::t('quissly_search.su_per_month')) . '</small>';
         $head = '<th scope="col" class="q-compare__corner">' . self::e(self::t('quissly_search.su_compare_plans')) . '</th>';
@@ -226,6 +226,9 @@ final class SetupPage
                 return $c['trial_label'];
             }],
         ];
+        if (!$annual) {
+            unset($rows[2]);
+        }
         $body = '';
         foreach ($rows as [$label, $value]) {
             $body .= '<tr><th scope="row">' . self::e($label) . '</th>';
@@ -286,7 +289,7 @@ final class SetupPage
     /**
      * Everything the plan step shows; null when Quissly's plans could not be loaded.
      *
-     * @return ?array{billing_open:bool, families:array<string, list<array>>, current:?string, discount_pct:int}
+     * @return ?array{billing_open:bool, families:array<string, list<array>>, current:?string, annual:bool, discount_pct:int}
      */
     public static function planView(?array $plans, ?array $subscriptions): ?array
     {
@@ -296,13 +299,14 @@ final class SetupPage
         $trialEligible = is_array($subscriptions['trial_eligible'] ?? null) ? $subscriptions['trial_eligible'] : [];
         $currency = (string) ($plans['currency'] ?? 'USD');
         $trialDays = (int) ($plans['trial_days'] ?? 0);
-        $open = !empty($plans['billing_open']);
+        $terms = StoreBilling::terms($plans, $subscriptions);
+        $open = $terms['open'];
 
         $families = ['qsearch' => [], 'qchat' => []];
         foreach ((array) $plans['plans'] as $plan) {
             $family = (string) ($plan['family'] ?? '');
             if (isset($families[$family])) {
-                $families[$family][] = self::cardModel($plan, $currency, $trialDays, $open, $trialEligible);
+                $families[$family][] = self::cardModel($plan, $currency, $trialDays, $open, $trialEligible, $terms['vat']);
             }
         }
         foreach ($families as $family => $cards) {
@@ -322,11 +326,13 @@ final class SetupPage
             'billing_open' => $open,
             'families'     => $families,
             'current'      => $current,
-            'discount_pct' => (int) ($plans['plans'][0]['annual_discount_pct'] ?? 0),
+            'annual'       => $terms['annual'],
+            'discount_pct' => $terms['annual'] ? (int) ($plans['plans'][0]['annual_discount_pct'] ?? 0) : 0,
         ];
     }
 
-    public static function cardModel(array $plan, string $currency, int $trialDays, bool $open, array $trialEligible): array
+    /** @param string $vat VAT added to every price, in percent; '' for none */
+    public static function cardModel(array $plan, string $currency, int $trialDays, bool $open, array $trialEligible, string $vat = ''): array
     {
         $family = (string) $plan['family'];
         $name = self::planName($family, (string) ($plan['tier'] ?? ''));
@@ -359,14 +365,14 @@ final class SetupPage
             'disabled'     => !$free && !$open,
             'monthly'      => $monthText,
             'annual_month' => $yearMonth,
-            'monthly_note' => $free ? $freeNote : ($trial ? self::t('quissly_search.su_trial', ['[days]' => $trialDays]) : self::t('quissly_search.su_billed_monthly')),
+            'monthly_note' => $free ? $freeNote : ($trial ? self::t('quissly_search.su_trial', ['[days]' => $trialDays]) : self::t($vat !== '' ? 'quissly_search.su_billed_monthly_vat' : 'quissly_search.su_billed_monthly', $vat !== '' ? ['[vat]' => $vat] : [])),
             'annual_note'  => $free ? $freeNote : self::t('quissly_search.su_billed_yearly', ['[price]' => self::money($annual, $currency)]),
             'saving'       => $free || $saving <= 0 ? '' : self::money((float) $saving, $currency),
             'figures'      => [$usage, $extraFigure],
             'annual_total' => $free ? '—' : self::money($annual, $currency),
             'trial_label'  => $free ? self::t('quissly_search.su_free_plan') : ($trial ? self::t('quissly_search.su_days', ['[days]' => $trialDays]) : '—'),
             'cta'          => $free ? self::t('quissly_search.su_start_free') : self::t('quissly_search.su_continue_with', ['[plan]' => $name]),
-            'note_monthly' => $free ? $freeLine : self::t('quissly_search.su_note_monthly', ['[plan]' => $name, '[price]' => $monthText]),
+            'note_monthly' => $free ? $freeLine : self::t($vat !== '' ? 'quissly_search.su_note_monthly_vat' : 'quissly_search.su_note_monthly', ['[plan]' => $name, '[price]' => $monthText] + ($vat !== '' ? ['[vat]' => $vat] : [])),
             'note_annual'  => $free ? $freeLine : self::t('quissly_search.su_note_annual', ['[plan]' => $name, '[price]' => $yearMonth]),
             'sort'         => $monthly,
         ];

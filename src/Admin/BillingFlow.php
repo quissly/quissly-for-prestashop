@@ -33,7 +33,8 @@ final class BillingFlow
                 static function (string $id) use ($billing): ?array {
                     return $billing->usage($id);
                 },
-                $billing->invoices()
+                $billing->invoices(),
+                $billing->unpaid($subscriptions)
             ),
             [
                 'endpoint' => $endpoint,
@@ -49,6 +50,7 @@ final class BillingFlow
                     'titleTopup'    => $text('bi_title_topup'),
                     'titleCancel'   => $text('bi_title_cancel'),
                     'titlePay'      => $text('bi_title_pay'),
+                    'titlePayNow'   => $text('bi_title_pay_now'),
                     'titleError'    => $text('bi_title_error'),
                     'confirmCancel' => $text('bi_cancel_plan'),
                     'titleRefund'   => $text('bi_request_refund'),
@@ -70,6 +72,9 @@ final class BillingFlow
         $op = (string) \Tools::getValue('op');
         $id = (string) \Tools::getValue('id');
         $planId = (string) \Tools::getValue('plan_id');
+        // A plan paid through Keepz: the page opens what it changes or buys on Keepz's own page.
+        $pay = (bool) \Tools::getValue('pay');
+        $links = $pay ? ['pay_links' => true] : [];
         $money = static function ($value, string $currency): string {
             $symbols = ['USD' => '$', 'EUR' => '€', 'GBP' => '£'];
             $number = number_format((float) $value, 2);
@@ -96,15 +101,19 @@ final class BillingFlow
             case 'check':
                 $subscriptions = $billing->subscriptions();
                 PlanGate::remember(new DbSyncStore(), $subscriptions, time());
-                $active = $subscriptions !== null && isset(StoreBilling::livePlans($subscriptions)[(string) \Tools::getValue('family')]);
+                $before = \Tools::getValue('invoices', null);
+                $notice = BillingPage::paidNotice($billing, $subscriptions, (string) \Tools::getValue('family'), $planId, is_numeric($before) ? (int) $before : null);
 
-                return ['ok' => true, 'active' => $active] + ($active ? ['notice' => Text::t('quissly_search.bi_paid_on')] : []);
+                return ['ok' => true, 'active' => $notice !== ''] + ($notice !== '' ? ['notice' => $notice] : []);
             case 'change_preview':
                 $result = $billing->manage($op, $id, ['plan_id' => $planId]);
                 if (!$result['ok']) {
                     return $fail($result);
                 }
                 $preview = $result['data'];
+                if ($pay) {
+                    return ['ok' => true, 'summary' => BillingPage::changeOnPage($preview), 'confirm' => Text::t('quissly_search.bi_continue_pay')];
+                }
                 $kind = (string) ($preview['kind'] ?? '');
                 if ($kind === 'upgrade') {
                     $summary = Text::t('quissly_search.bi_preview_upgrade', ['[amount]' => $money($preview['charge_now'] ?? 0, (string) ($preview['currency'] ?? 'USD'))]);
@@ -118,7 +127,10 @@ final class BillingFlow
 
                 return ['ok' => true, 'summary' => $summary, 'confirm' => Text::t('quissly_search.bi_change_plan')];
             case 'change':
-                $result = $billing->manage($op, $id, ['plan_id' => $planId]);
+                $result = $billing->manage($op, $id, ['plan_id' => $planId] + $links);
+                if ($result['ok'] && isset($result['data']['pay_url'])) {
+                    return ['ok' => true, 'pay_url' => (string) $result['data']['pay_url'], 'check' => ['op' => 'check', 'family' => (string) \Tools::getValue('family'), 'plan_id' => $planId]];
+                }
                 $kind = (string) ($result['data']['kind'] ?? '');
 
                 return $done($result, $kind === 'scheduled'
@@ -130,12 +142,20 @@ final class BillingFlow
                     return $fail($result);
                 }
 
-                return ['ok' => true, 'confirm' => Text::t('quissly_search.bi_buy_now'), 'summary' => Text::t('quissly_search.bi_preview_topup', [
+                return ['ok' => true, 'confirm' => Text::t($pay ? 'quissly_search.bi_continue_pay' : 'quissly_search.bi_buy_now'), 'summary' => Text::t($pay ? 'quissly_search.bi_preview_topup_page' : 'quissly_search.bi_preview_topup', [
                     '[count]'  => number_format((int) ($result['data']['requests'] ?? 0)),
                     '[amount]' => $money($result['data']['charge_now'] ?? 0, (string) ($result['data']['currency'] ?? 'USD')),
                 ])];
             case 'topup':
-                $result = $billing->manage($op, $id, ['idempotency_key' => (string) \Tools::getValue('idempotency_key')]);
+                // Counted before paying, so the page can tell when this payment is in.
+                $before = $pay ? ($billing->invoices(1) ?? [])['total'] ?? null : null;
+                if ($pay && $before === null) {
+                    return ['ok' => false, 'message' => self::message(StoreBilling::message(0, ''))];
+                }
+                $result = $billing->manage($op, $id, ['idempotency_key' => (string) \Tools::getValue('idempotency_key')] + $links);
+                if ($result['ok'] && isset($result['data']['pay_url'])) {
+                    return ['ok' => true, 'pay_url' => (string) $result['data']['pay_url'], 'check' => ['op' => 'check', 'invoices' => (int) $before]];
+                }
 
                 return $done($result, ($result['data']['kind'] ?? '') === 'processing'
                     ? Text::t('quissly_search.bi_topup_processing')
@@ -144,6 +164,12 @@ final class BillingFlow
             case 'resume':
             case 'abort':
                 return $done($billing->manage($op, $id), Text::t(['cancel' => 'quissly_search.bi_done_cancel', 'resume' => 'quissly_search.bi_done_resume', 'abort' => 'quissly_search.bi_done_abort'][$op]));
+            case 'pay_unpaid':
+            case 'restart':
+                $result = $billing->manage($op, $id);
+                $answer = BillingPage::unpaidAnswer((string) ($result['data']['status'] ?? ''));
+
+                return $result['ok'] && !$answer['ok'] ? ['ok' => false, 'message' => $answer['text']] : $done($result, $answer['text']);
             case 'auto_topup':
                 $max = max(0.0, round((float) \Tools::getValue('max_usd', 0), 2));
 

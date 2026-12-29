@@ -59,6 +59,47 @@ final class StoreBilling
     }
 
     /**
+     * How this store buys, from the two answers above. A backend older than Keepz sends none of
+     * the store's own fields: that is Paddle, monthly or yearly.
+     *
+     * @return array{provider:string, open:bool, annual:bool, vat:string} vat: the percent Keepz adds to every price, '' for none
+     */
+    public static function terms(array $plans, ?array $subscriptions): array
+    {
+        $vat = (float) ($subscriptions['vat_rate'] ?? 0) * 100;
+
+        return [
+            'provider' => (string) ($subscriptions['provider'] ?? 'paddle'),
+            'open'     => !empty($subscriptions['billing_open'] ?? $plans['billing_open'] ?? false),
+            'annual'   => !isset($subscriptions['billing_cycles']) || in_array('annual', (array) $subscriptions['billing_cycles'], true),
+            'vat'      => $vat > 0 ? rtrim(rtrim(number_format($vat, 2, '.', ''), '0'), '.') : '',
+        ];
+    }
+
+    /**
+     * The Keepz plans whose month was not paid, keyed by subscription id; asked only when a plan
+     * may have one.
+     *
+     * @return array<string, array> {state: past_due|cancelled, plan_id, amount, currency, next_attempt_at, last_warning, attempts_left, card_last4, card_usable}
+     */
+    public function unpaid(?array $subscriptions): array
+    {
+        $may = false;
+        foreach ((array) ($subscriptions['subscriptions'] ?? []) as $row) {
+            $may = $may || (($row['subscription']['channel'] ?? '') === 'keepz' && in_array($row['subscription']['status'] ?? '', ['past_due', 'cancelled'], true));
+        }
+        $result = $may ? $this->request('GET', '/unpaid') : ['data' => []];
+        $items = [];
+        foreach ((array) ($result['data']['items'] ?? []) as $item) {
+            if (isset($item['subscription_id'])) {
+                $items[(string) $item['subscription_id']] = $item;
+            }
+        }
+
+        return $items;
+    }
+
+    /**
      * The live plan of each product the store has, keyed by family.
      *
      * @return array<string, array>
@@ -90,7 +131,7 @@ final class StoreBilling
             'billing_cycle' => $billingCycle === 'annual' ? 'annual' : 'monthly',
         ];
         if ($autoTopupMaxUsd > 0) {
-            // Automatic top-up's maximum a month, asked before the card form opens: Paddle's form cannot carry it.
+            // Automatic top-up's maximum a month, asked before the payment page opens: it cannot carry it.
             $body['auto_topup_max_usd'] = round($autoTopupMaxUsd, 2);
         }
         $result = $this->request('POST', '/checkout', $body);
@@ -128,7 +169,9 @@ final class StoreBilling
      *
      * Ops: invoice_pdf (GET, id is the invoice), change_preview / change {plan_id},
      * topup_preview / topup {idempotency_key}, cancel, resume, abort, payment_method,
-     * auto_topup {max_usd}, refund_preview, refund, refund_claim {reason}.
+     * auto_topup {max_usd}, refund_preview, refund, refund_claim {reason}, and for a Keepz month
+     * that was not paid pay_unpaid / restart. With pay_links, change and topup may answer a
+     * pay_url to open: Keepz charges on its own page.
      *
      * @return array{ok:bool, data:array, message:string}
      */
@@ -148,6 +191,8 @@ final class StoreBilling
             'refund_preview' => ['POST', '/subscriptions/%s/refund/preview'],
             'refund'         => ['POST', '/subscriptions/%s/refund'],
             'refund_claim'   => ['POST', '/subscriptions/%s/refund-claim'],
+            'pay_unpaid'     => ['POST', '/subscriptions/%s/pay'],
+            'restart'        => ['POST', '/subscriptions/%s/restart'],
         ];
         if (!isset($routes[$op]) || !preg_match('/^[0-9a-fA-F-]{36}$/', $id)) {
             return ['ok' => false, 'data' => [], 'message' => self::message(0, '')];
@@ -156,7 +201,8 @@ final class StoreBilling
         $result = $this->request($method, sprintf($path, $id), $method === 'POST' ? $body : null);
         $url = (string) ($result['data']['url'] ?? $result['data']['pay_url'] ?? '');
         // A link opened in the merchant's browser must be a real https page.
-        if ($result['ok'] && in_array($op, ['invoice_pdf', 'payment_method'], true) && strpos($url, 'https://') !== 0) {
+        $opens = in_array($op, ['invoice_pdf', 'payment_method'], true) || ($result['data']['kind'] ?? '') === 'pay';
+        if ($result['ok'] && $opens && strpos($url, 'https://') !== 0) {
             return ['ok' => false, 'data' => [], 'message' => self::message(0, '')];
         }
 
