@@ -27,8 +27,11 @@ final class InstallNotice
     public const INSTALLED = 'installed';
     public const TURNED_OFF = 'turned_off';
     public const REMOVED = 'removed';
+    public const INVOICE = 'invoice_requested';
     /** {pending, tried_at, admin_email, installed_at} */
     public const STATE = 'install_notice';
+    /** An invoice request Quissly has not taken yet: {pending, tried_at, admin_email, plan, price} */
+    public const STATE_INVOICE = 'invoice_notice';
     public const RETRY = 3600;
     /** Quissly's limits, in characters. */
     private const FIELDS = [
@@ -82,6 +85,21 @@ final class InstallNotice
     }
 
     /**
+     * A request to pay a plan by invoice: what the store says about itself, the plan and its price in words.
+     *
+     * @param array<string, mixed> $facts
+     * @param array<string, mixed> $request
+     * @return array<string, mixed>
+     */
+    public static function invoiceBody(array $facts, array $request): array
+    {
+        return self::body($facts, self::INVOICE) + [
+            'plan'  => mb_substr((string) ($request['plan'] ?? ''), 0, 255),
+            'price' => mb_substr((string) ($request['price'] ?? ''), 0, 100),
+        ];
+    }
+
+    /**
      * @param array<string, mixed> $facts
      * @return array<string, mixed>
      */
@@ -114,9 +132,37 @@ final class InstallNotice
         });
     }
 
-    /** Send it when due. A few seconds at most; never throws. */
+    /**
+     * The merchant asks to pay a plan by invoice: Quissly's team sends it and switches the plan on by
+     * hand, so they are told now, and again an hour later when this did not reach them.
+     */
+    public static function invoice(DbSyncStore $store, string $plan, string $price, string $version): void
+    {
+        $store->setState(self::STATE_INVOICE, ['plan' => $plan, 'price' => $price] + self::marked(self::adminEmail(), time()));
+        self::sendInvoice($store, $version);
+    }
+
+    /** Send an invoice request when one is due. Never throws. */
+    private static function sendInvoice(DbSyncStore $store, string $version): void
+    {
+        try {
+            $request = (array) ($store->getState(self::STATE_INVOICE) ?? []);
+            if (!self::due($request, time())) {
+                return;
+            }
+            $request['tried_at'] = time();
+            $store->setState(self::STATE_INVOICE, $request);
+            $status = self::post(self::invoiceBody(self::facts($version, (string) ($request['admin_email'] ?? '')), $request));
+            $store->setState(self::STATE_INVOICE, self::after($request, $status));
+        } catch (\Throwable $e) {
+            return;
+        }
+    }
+
+    /** Send it, and an invoice request, when due. A few seconds at most each; never throws. */
     public static function send(DbSyncStore $store, string $version): void
     {
+        self::sendInvoice($store, $version);
         try {
             $state = (array) ($store->getState(self::STATE) ?? []);
             if (!self::due($state, time())) {

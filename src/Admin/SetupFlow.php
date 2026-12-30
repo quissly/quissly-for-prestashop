@@ -8,6 +8,7 @@ use Quissly\PrestaShop\Catalog\Products;
 use Quissly\PrestaShop\Config;
 use Quissly\PrestaShop\Connect\Connector;
 use Quissly\PrestaShop\Credentials;
+use Quissly\PrestaShop\Events\InstallNotice;
 use Quissly\PrestaShop\Panel\QChatDirectory;
 use Quissly\PrestaShop\Refusal;
 use Quissly\PrestaShop\Platform\Db;
@@ -247,12 +248,13 @@ final class SetupFlow
 
             return ['ok' => true, 'active' => $active, 'message' => $active ? '' : Text::t('quissly_search.su_pay_not_yet')];
         }
-        // A paid plan paid by manual invoice: no checkout, recorded, on to Go live. Quissly's store
-        // billing API has no invoice option yet, so the choice stays in the store (and its log).
+        // A paid plan paid by manual invoice: no checkout, recorded, on to Go live. Quissly's team is
+        // told in Slack and switches the plan on by hand.
         if ($op === 'invoice') {
             $planId = (string) \Tools::getValue('plan_id');
             $plan = null;
-            foreach ((array) (($billing->plans() ?? [])['plans'] ?? []) as $row) {
+            $priceList = $billing->plans() ?? [];
+            foreach ((array) ($priceList['plans'] ?? []) as $row) {
                 if ((string) ($row['id'] ?? '') === $planId && empty($row['is_free'])) {
                     $plan = $row;
                 }
@@ -267,6 +269,7 @@ final class SetupFlow
             $store = new DbSyncStore();
             $store->setState('setup_invoice', ['plan_id' => $planId, 'plan' => $name, 'family' => $planFamily, 'cycle' => $cycle, 'at' => time()]);
             $store->log(sprintf('Plan chosen for manual invoice: %s, billed %s.', $name, $cycle), time());
+            InstallNotice::invoice($store, $name, SetupPage::money((float) ($plan[$cycle === 'annual' ? 'price_annual' : 'price_monthly'] ?? 0), (string) ($priceList['currency'] ?? 'USD')) . ($cycle === 'annual' ? ' / year' : ' / month'), (string) \Module::getInstanceByName('quissly')->version);
 
             return ['ok' => true, 'kind' => 'invoice'];
         }

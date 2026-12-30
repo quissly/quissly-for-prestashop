@@ -17,6 +17,9 @@ use Quissly\PrestaShop\Setup\StoreBilling;
  */
 final class SetupPage
 {
+    /** Where a store asks for an invoice. */
+    public const CONTACT = 'info@quissly.com';
+
     /**
      * @param array{step:string, admin_email:string, account_email:string, store_name:string, description:string,
      *     domain:string, plans:?array, subscriptions:?array, config:array, logo_url:string, locked?:bool,
@@ -132,13 +135,11 @@ final class SetupPage
             $cadence = '<div class="q-plan-head__controls">' . (!$plans['annual'] ? '' : '<div class="q-cadence" role="radiogroup" aria-label="' . self::e(self::t('quissly_search.su_billing')) . '">'
                 . '<button type="button" role="radio" data-q-cadence="monthly" aria-checked="true"><strong>' . self::e(self::t('quissly_search.su_monthly')) . '</strong><small>' . self::e(self::t('quissly_search.su_monthly_sub')) . '</small></button>'
                 . '<button type="button" role="radio" data-q-cadence="annual" aria-checked="false"><strong>' . self::e(self::t('quissly_search.su_annual')) . '</strong><small data-q-saving></small></button></div>')
-                // How a paid plan is paid: an invoice (the default, no payment page) or a card.
+                // How a paid plan is paid: an invoice (agreed with Quissly, no payment page) or, for a store on Keepz, a card (then the default).
                 . '<div class="q-pay-method"><label for="q-pay-method">' . self::e(self::t('quissly_search.su_payment')) . '</label>'
-                . '<select id="q-pay-method" data-q-pay-method><option value="invoice" selected>' . self::e(self::t('quissly_search.su_pay_invoice')) . '</option>'
-                . '<option value="card">' . self::e(self::t('quissly_search.su_pay_card')) . '</option></select></div></div>';
-            if (!$plans['billing_open']) {
-                $body .= '<div class="q-notice q-notice--warn">' . self::e(self::t('quissly_search.su_billing_closed')) . '</div>';
-            }
+                . '<select id="q-pay-method" data-q-pay-method>'
+                . ($plans['card'] ? '<option value="card" selected>' . self::e(self::t('quissly_search.su_pay_card')) . '</option>' : '')
+                . '<option value="invoice">' . self::e(self::t('quissly_search.su_pay_invoice')) . '</option></select></div></div>';
             // Each option says what it adds, so nobody has to know what QSearch or QChat is.
             $body .= '<p class="q-listhead" id="q-want">' . self::e(self::t('quissly_search.su_want')) . '</p>'
                 . '<div class="q-tabs q-tabs--choices" role="tablist" aria-labelledby="q-want">'
@@ -157,6 +158,7 @@ final class SetupPage
             }
             $body .= '</div><div class="q-compare-row"><button type="button" class="q-btn q-btn--quiet q-btn--small" data-q-compare>'
                 . self::e(self::t('quissly_search.su_compare')) . '</button>' . ($popular ? '<span class="q-compare-row__note">' . self::e(self::t('quissly_search.su_not_sure')) . '</span>' : '') . '</div>'
+                . '<div class="q-notice q-notice--warn" data-q-invoice hidden>' . str_replace('[email]', '<a href="mailto:' . self::CONTACT . '">' . self::CONTACT . '</a>', self::e(self::t('quissly_search.su_invoice_only'))) . '</div>'
                 . '<div class="q-notice" data-q-pay hidden>' . self::e(self::t('quissly_search.su_pay_waiting'))
                 . ' <a href="#" target="_blank" rel="noopener noreferrer" data-q-pay-open>' . self::e(self::t('quissly_search.su_pay_open')) . '</a> &middot; '
                 . '<button type="button" class="q-link" data-q-pay-check>' . self::e(self::t('quissly_search.su_paid')) . '</button></div>';
@@ -291,7 +293,7 @@ final class SetupPage
     /**
      * Everything the plan step shows; null when Quissly's plans could not be loaded.
      *
-     * @return ?array{billing_open:bool, families:array<string, list<array>>, current:?string, annual:bool, discount_pct:int}
+     * @return ?array{card:bool, families:array<string, list<array>>, current:?string, annual:bool, discount_pct:int}
      */
     public static function planView(?array $plans, ?array $subscriptions): ?array
     {
@@ -302,13 +304,14 @@ final class SetupPage
         $currency = (string) ($plans['currency'] ?? 'USD');
         $trialDays = (int) ($plans['trial_days'] ?? 0);
         $terms = StoreBilling::terms($plans, $subscriptions);
-        $open = $terms['open'];
+        // A trial starts at a card checkout; an invoiced plan is switched on by hand, so none is promised.
+        $trialDays = $terms['open'] ? $trialDays : 0;
 
         $families = ['qsearch' => [], 'qchat' => []];
         foreach ((array) $plans['plans'] as $plan) {
             $family = (string) ($plan['family'] ?? '');
             if (isset($families[$family])) {
-                $families[$family][] = self::cardModel($plan, $currency, $trialDays, $open, $trialEligible, $terms['vat']);
+                $families[$family][] = self::cardModel($plan, $currency, $trialDays, true, $trialEligible, $terms['vat']); // Any plan can be paid by invoice.
             }
         }
         foreach ($families as $family => $cards) {
@@ -327,7 +330,7 @@ final class SetupPage
         }
 
         return [
-            'billing_open' => $open,
+            'card'         => $terms['open'],
             'families'     => $families,
             'current'      => $current,
             'annual'       => $terms['annual'],

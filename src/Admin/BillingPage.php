@@ -62,6 +62,7 @@ final class BillingPage
         $trialDays = (int) ($plans['trial_days'] ?? 0);
         $terms = StoreBilling::terms($plans, $subscriptions);
         $open = $terms['open'];
+        $trialDays = $open ? $trialDays : 0; // A trial starts at a card checkout.
         $eligible = is_array($subscriptions['trial_eligible'] ?? null) ? $subscriptions['trial_eligible'] : [];
 
         $cards = [];
@@ -374,7 +375,6 @@ final class BillingPage
         $card = $cards[(string) ($sub['plan_id'] ?? '')] ?? null;
         $status = (string) ($sub['status'] ?? '');
         $channel = (string) ($sub['channel'] ?? '');
-        $paddle = $channel === 'paddle';
         $annual = ($sub['billing_cycle'] ?? '') === 'annual';
         $free = $card !== null && $card['free'];
         // Keepz sells a subscription (its own channel) or, where those are off, one month at a time
@@ -416,7 +416,7 @@ final class BillingPage
         if ($status === 'past_due' && $keepz) {
             $banners[] = self::unpaidBanner($unpaid[$id] ?? null);
         } elseif ($status === 'past_due') {
-            $banners[] = ['tone' => 'critical', 'text' => self::t('quissly_search.bi_past_due'), 'op' => 'payment_method', 'action' => self::t('quissly_search.bi_update_card')];
+            $banners[] = ['tone' => 'critical', 'text' => self::t('quissly_search.bi_past_due', ['[email]' => SetupPage::CONTACT])];
         }
         if ($cancelling && $keepz) {
             // Keepz ends a subscription for good, so there is no cancel to undo.
@@ -445,20 +445,19 @@ final class BillingPage
             'banners'          => $banners,
             'period_end'       => $periodEnd,
             'pays_on_page'     => $keepz,
-            'can_change'       => ($paddle || $channel === 'keepz') && $pending === null && !$cancelling && $status !== 'past_due',
-            'can_upgrade_free' => !$paddle && !$keepz,
-            'can_cancel'       => ($paddle || $keepz) && !$cancelling,
-            'can_card'         => $paddle,
-            'can_topup'        => ($paddle || $keepz) && is_array($extra) && $status === 'active',
-            // On a trial, active or past-due plan (Keepz: active only); never bought for one set to cancel.
-            'can_auto_topup'   => ($paddle || ($keepz && $status === 'active')) && is_array($extra) && in_array($status, ['trial', 'active', 'past_due'], true) && !$cancelling,
+            'can_change'       => $channel === 'keepz' && $pending === null && !$cancelling && $status !== 'past_due',
+            'can_upgrade_free' => !$keepz,
+            'can_cancel'       => $keepz && !$cancelling,
+            'can_topup'        => $keepz && is_array($extra) && $status === 'active',
+            // On an active plan; never bought for one set to cancel.
+            'can_auto_topup'   => $keepz && $status === 'active' && is_array($extra) && !$cancelling,
             'auto_topup'       => [
                 'on'    => $autoOn,
                 'label' => $autoOn
                     ? self::t('quissly_search.bi_at_on', ['[price]' => SetupPage::money($budget, $currency)])
                     : self::t('quissly_search.bi_at_off'),
             ] + (self::topup($extra, $family, $currency, $autoOn ? $budget : null, $keepz) ?? []),
-            'can_refund'       => ($paddle || $keepz) && in_array($status, ['active', 'past_due'], true),
+            'can_refund'       => $keepz && in_array($status, ['active', 'past_due'], true),
             'extra'            => is_array($extra) ? [
                 'price'    => SetupPage::money((float) $extra['price'], $currency),
                 'requests' => number_format((int) $extra['requests']),
@@ -530,7 +529,7 @@ final class BillingPage
                 'period' => self::date((string) ($invoice['period_start'] ?? '')) . ' - ' . self::date((string) ($invoice['period_end'] ?? '')),
                 'amount' => SetupPage::money($charged + ($keepz ? (float) ($invoice['tax_amount'] ?? 0) : 0.0), (string) ($invoice['currency'] ?? 'USD')),
                 'status' => self::invoiceStatus((string) ($invoice['status'] ?? '')),
-                'pdf'    => $channel === 'paddle' || $keepz,
+                'pdf'    => $keepz,
                 'open'   => self::t($keepz ? 'quissly_search.bi_view' : 'quissly_search.bi_pdf'),
             ];
         }
@@ -571,7 +570,7 @@ final class BillingPage
         if ($view === null) {
             $html .= '<div class="q-banner q-banner--critical">' . self::e(self::t('quissly_search.bi_unreachable')) . '</div>';
         } else {
-            $left = $view['billing_open'] ? '' : '<div class="q-banner q-banner--warning">' . self::e(self::t('quissly_search.bi_closed')) . '</div>';
+            $left = $view['billing_open'] ? '' : '<div class="q-banner q-banner--warning">' . self::e($view['provider'] === 'keepz' ? self::t('quissly_search.bi_closed') : self::t('quissly_search.bi_closed_invoice', ['[email]' => SetupPage::CONTACT])) . '</div>';
             if ($view['unseated']) {
                 $left .= '<div class="q-banner q-banner--critical">' . self::e(self::t('quissly_search.bi_unseated')) . '</div>';
             }
@@ -819,16 +818,16 @@ final class BillingPage
         $rows = '';
         foreach ($families as $item) {
             $plan = $item['plan'];
-            if ($plan === null || !($plan['can_card'] || $plan['pays_on_page'])) {
+            if ($plan === null || !$plan['pays_on_page']) {
                 continue;
             }
             $rows .= '<div class="q-list__row" role="listitem"><div class="q-list__main"><span class="q-list__label">' . self::e($plan['name']) . '</span>'
-                . '<span class="q-list__note">' . self::e(self::t($plan['can_card'] ? 'quissly_search.bi_card_on_file' : 'quissly_search.bi_card_keepz')) . '</span></div>'
-                . ($plan['can_card'] ? '<div class="q-list__aside"><button type="button" class="q-button" data-q-op="payment_method" data-id="' . self::e($plan['id']) . '">' . self::e(self::t('quissly_search.bi_update_card')) . '</button></div>' : '') . '</div>';
+                . '<span class="q-list__note">' . self::e(self::t('quissly_search.bi_card_keepz')) . '</span></div>'
+                . '</div>';
         }
 
         return '<section class="q-section"><h2 class="q-section__heading">' . self::e(self::t('quissly_search.bi_payment_method')) . '</h2>'
-            . '<p class="q-text-quiet">' . self::e(self::t($provider === 'keepz' ? 'quissly_search.bi_keepz' : 'quissly_search.bi_paddle')) . '</p>'
+            . '<p class="q-text-quiet">' . self::e($provider === 'keepz' ? self::t('quissly_search.bi_keepz') : self::t('quissly_search.bi_by_invoice', ['[email]' => SetupPage::CONTACT])) . '</p>'
             . ($rows !== '' ? '<div class="q-list" role="list">' . $rows . '</div>' : '')
             . '</section>';
     }

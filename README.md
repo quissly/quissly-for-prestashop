@@ -144,6 +144,9 @@ For this the `modules/quissly` folder must be writable by the web server, and th
   it: the store's address, name and contact email, the email of the admin who installed it, the module's, PrestaShop's and
   PHP's versions, the store's country and language. An update sends nothing.
   Turning it off and uninstalling it are told the same way.
+- **Invoice request:** when you choose to pay a plan by manual invoice in Quissly Setup, Quissly is sent
+  the same store details, the email of the admin who chose it, and the plan and its price, so that its
+  team can send the invoice and switch the plan on.
 - Requests are signed on your server; no key or token ever reaches the browser.
 
 ## Switching off and removing

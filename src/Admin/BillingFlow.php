@@ -197,7 +197,6 @@ final class BillingFlow
                     '[ticket]' => (string) ($result['data']['ticket_number'] ?? $result['data']['ticket_id'] ?? ''),
                     '[days]'   => (string) (int) ($result['data']['reply_within_business_days'] ?? 3),
                 ]));
-            case 'payment_method':
             case 'invoice_pdf':
                 $result = $billing->manage($op, $id);
 
