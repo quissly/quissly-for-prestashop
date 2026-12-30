@@ -42,10 +42,13 @@ final class StoreBilling
         $this->post = $post;
     }
 
-    /** Every plan a store can buy, or null when Quissly could not be reached. */
+    /**
+     * Every plan this store can buy, or null when Quissly could not be reached. The key goes along
+     * when there is one: a store Quissly made custom plans for is listed those instead.
+     */
     public function plans(): ?array
     {
-        $result = $this->request('GET', '/plans', null, false);
+        $result = $this->request('GET', '/plans', null, $this->apiKey !== '');
 
         return $result['ok'] && is_array($result['data']['plans'] ?? null) ? $result['data'] : null;
     }

@@ -79,7 +79,7 @@ class Quissly extends Module
     {
         $this->name = 'quissly';
         $this->tab = 'search_filter';
-        $this->version = '1.0.16';
+        $this->version = '1.0.17';
         $this->author = 'Quissly';
         $this->need_instance = 0;
         $this->bootstrap = true;
@@ -95,7 +95,7 @@ class Quissly extends Module
 
     public function install()
     {
-        return parent::install()
+        $installed = parent::install()
             && $this->installMenu()
             && QuisslySchema::install()
             && \Quissly\PrestaShop\Platform\Settings::installDefaults()
@@ -103,10 +103,25 @@ class Quissly extends Module
             // The search page takes the first provider a module gives: Quissly's comes first.
             && $this->updatePosition((int) Hook::getIdByName('productSearchProvider'), false, 1)
             && Configuration::updateValue(self::RUNNING_VERSION, $this->version);
+        if ($installed) {
+            // Quissly is told once that this shop installed the module.
+            \Quissly\PrestaShop\Events\InstallNotice::mark((string) $this->version);
+        }
+
+        return $installed;
+    }
+
+    /** Turned off: Quissly is told (src/Events/InstallNotice). Uninstalling calls this too. */
+    public function disable($force_all = false)
+    {
+        \Quissly\PrestaShop\Events\InstallNotice::goodbye(\Quissly\PrestaShop\Events\InstallNotice::TURNED_OFF, (string) $this->version);
+
+        return parent::disable($force_all);
     }
 
     public function uninstall()
     {
+        \Quissly\PrestaShop\Events\InstallNotice::goodbye(\Quissly\PrestaShop\Events\InstallNotice::REMOVED, (string) $this->version);
         \Quissly\PrestaShop\Platform\Settings::uninstall();
         Configuration::deleteByName(self::RUNNING_VERSION);
         \Quissly\PrestaShop\Update\Updater::removeWorkFolder();

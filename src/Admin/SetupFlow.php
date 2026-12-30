@@ -261,7 +261,7 @@ final class SetupFlow
                 return ['ok' => false, 'message' => Text::t('quissly_search.su_pick_plan')];
             }
             $planFamily = (string) ($plan['family'] ?? 'qsearch');
-            $name = SetupPage::planName($planFamily, (string) ($plan['tier'] ?? ''));
+            $name = SetupPage::planName($planFamily, (string) ($plan['tier'] ?? ''), (string) ($plan['name'] ?? ''));
             $cycle = \Tools::getValue('billing_cycle') === 'annual' ? 'annual' : 'monthly';
             $onboarding->planChosen([$planFamily]);
             $store = new DbSyncStore();

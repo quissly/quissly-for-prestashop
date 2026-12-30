@@ -85,6 +85,7 @@ final class Runner
         register_shutdown_function(static function () use ($version) {
             $store = new DbSyncStore();
             self::versionReport($store, $version);
+            InstallNotice::send($store, $version);
             if ((int) ($store->getState('last_cron')['at'] ?? 0) >= time() - self::CRON_FRESH_SECONDS) {
                 return;
             }

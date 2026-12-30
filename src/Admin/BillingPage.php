@@ -85,11 +85,20 @@ final class BillingPage
                 return $a['sort'] <=> $b['sort'];
             });
             $plan = isset($live[$family]) ? self::livePlan($live[$family], $cards, $currency, $terms, $unpaid) : null;
+            $ended = $plan === null ? self::endedBanners($family, $cards, $unpaid) : [];
+            // Custom plans may cover one product only: the other has nothing to offer.
+            if ($plan === null && $familyCards === [] && $ended === []) {
+                continue;
+            }
+            $pickable = array_filter($familyCards, static function (array $c) use ($plan): bool {
+                return $plan === null || ($c['id'] !== $plan['plan_id'] && (!$c['free'] || $plan['can_upgrade_free']));
+            });
             $families[$family] = [
                 'label' => self::t($family === 'qchat' ? 'quissly_search.bi_chat' : 'quissly_search.bi_search'),
                 'cards' => $familyCards,
                 'plan'  => $plan,
-                'ended' => $plan === null ? self::endedBanners($family, $cards, $unpaid) : [],
+                'ended' => $ended,
+                'pick'  => $pickable !== [],
             ];
             if ($plan === null) {
                 continue;
@@ -428,7 +437,7 @@ final class BillingPage
 
         return [
             'id'               => $id,
-            'name'             => $card['name'] ?? SetupPage::planName((string) ($row['plan']['family'] ?? ''), (string) ($row['plan']['tier'] ?? '')),
+            'name'             => $card['name'] ?? SetupPage::planName((string) ($row['plan']['family'] ?? ''), (string) ($row['plan']['tier'] ?? ''), (string) ($row['plan']['name'] ?? '')),
             'plan_id'          => (string) ($sub['plan_id'] ?? ''),
             'status_label'     => isset($labels[$status]) ? self::t($labels[$status]) : ucfirst($status),
             'chip'             => ['trial' => 'running', 'active' => 'done'][$status] ?? 'failed',
@@ -597,7 +606,7 @@ final class BillingPage
         }
 
         $html .= '<div class="q-stack" data-q-actions>';
-        if ($plan === null || $plan['can_change'] || $plan['can_upgrade_free']) {
+        if ($item['pick'] && ($plan === null || $plan['can_change'] || $plan['can_upgrade_free'])) {
             $label = $plan === null ? 'quissly_search.bi_choose_plan' : ($plan['can_upgrade_free'] ? 'quissly_search.bi_upgrade_plan' : 'quissly_search.bi_change_plan');
             $html .= '<button type="button" class="q-button q-button--primary" data-q-open="' . self::e($family) . '">' . self::e(self::t($label)) . '</button>';
         }

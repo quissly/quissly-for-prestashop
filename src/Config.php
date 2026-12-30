@@ -19,6 +19,9 @@ final class Config
     /** API base URL (no trailing slash). */
     public const BASE_URL = 'https://api.quissly.com';
 
+    /** For the installation notice only (src/Events/InstallNotice). Not a secret: every Quissly plugin carries the same one. */
+    public const INTEGRATIONS_TOKEN = '3wej2Q6Rfb3c79GvneDPhj1FDhB9oz_dxgNWqpehCE4';
+
     /** Endpoint path — part of the signed string. One source of truth. */
     public const QSEARCH_PATH = '/v2beta/qsearch';
 

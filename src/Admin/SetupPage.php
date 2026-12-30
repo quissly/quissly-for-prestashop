@@ -142,10 +142,12 @@ final class SetupPage
             // Each option says what it adds, so nobody has to know what QSearch or QChat is.
             $body .= '<p class="q-listhead" id="q-want">' . self::e(self::t('quissly_search.su_want')) . '</p>'
                 . '<div class="q-tabs q-tabs--choices" role="tablist" aria-labelledby="q-want">'
-                . '<button type="button" role="tab" data-q-tab="qsearch" aria-selected="true"><strong>' . self::e(self::t('quissly_search.su_tab_search')) . '</strong><small>' . self::e(self::t('quissly_search.su_tab_search_sub')) . '</small></button>'
-                . '<button type="button" role="tab" data-q-tab="qchat" aria-selected="false"><strong>' . self::e(self::t('quissly_search.su_tab_chat')) . '</strong><small>' . self::e(self::t('quissly_search.su_tab_chat_sub')) . '</small></button></div>'
+                . (isset($plans['families']['qsearch']) ? '<button type="button" role="tab" data-q-tab="qsearch" aria-selected="true"><strong>' . self::e(self::t('quissly_search.su_tab_search')) . '</strong><small>' . self::e(self::t('quissly_search.su_tab_search_sub')) . '</small></button>' : '')
+                . (isset($plans['families']['qchat']) ? '<button type="button" role="tab" data-q-tab="qchat" aria-selected="false"><strong>' . self::e(self::t('quissly_search.su_tab_chat')) . '</strong><small>' . self::e(self::t('quissly_search.su_tab_chat_sub')) . '</small></button>' : '') . '</div>'
                 . '<div data-q-plan-picker>';
+            $popular = false;
             foreach ($plans['families'] as $family => $cards) {
+                $popular = $popular || in_array(true, array_column($cards, 'popular'), true);
                 $body .= '<div data-q-plans="' . self::e($family) . '">'
                     . '<div class="q-plans" role="radiogroup" data-q-view="cards" aria-label="' . self::e(self::t('quissly_search.su_plans')) . '">';
                 foreach ($cards as $card) {
@@ -154,7 +156,7 @@ final class SetupPage
                 $body .= '</div>' . self::compareTable($family, $cards, $plans['annual']) . '</div>';
             }
             $body .= '</div><div class="q-compare-row"><button type="button" class="q-btn q-btn--quiet q-btn--small" data-q-compare>'
-                . self::e(self::t('quissly_search.su_compare')) . '</button><span class="q-compare-row__note">' . self::e(self::t('quissly_search.su_not_sure')) . '</span></div>'
+                . self::e(self::t('quissly_search.su_compare')) . '</button>' . ($popular ? '<span class="q-compare-row__note">' . self::e(self::t('quissly_search.su_not_sure')) . '</span>' : '') . '</div>'
                 . '<div class="q-notice" data-q-pay hidden>' . self::e(self::t('quissly_search.su_pay_waiting'))
                 . ' <a href="#" target="_blank" rel="noopener noreferrer" data-q-pay-open>' . self::e(self::t('quissly_search.su_pay_open')) . '</a> &middot; '
                 . '<button type="button" class="q-link" data-q-pay-check>' . self::e(self::t('quissly_search.su_paid')) . '</button></div>';
@@ -315,10 +317,12 @@ final class SetupPage
             });
             $families[$family] = $cards;
         }
+        // Custom plans may cover one product only: the other has nothing to offer.
+        $families = array_filter($families);
 
         $current = null;
         foreach (StoreBilling::livePlans($subscriptions ?? []) as $row) {
-            $current = self::planName((string) ($row['plan']['family'] ?? ''), (string) ($row['plan']['tier'] ?? ''));
+            $current = self::planName((string) ($row['plan']['family'] ?? ''), (string) ($row['plan']['tier'] ?? ''), (string) ($row['plan']['name'] ?? ''));
             break;
         }
 
@@ -335,7 +339,7 @@ final class SetupPage
     public static function cardModel(array $plan, string $currency, int $trialDays, bool $open, array $trialEligible, string $vat = ''): array
     {
         $family = (string) $plan['family'];
-        $name = self::planName($family, (string) ($plan['tier'] ?? ''));
+        $name = self::planName($family, (string) ($plan['tier'] ?? ''), (string) ($plan['name'] ?? ''));
         $free = !empty($plan['is_free']);
         $monthly = (float) ($plan['price_monthly'] ?? 0);
         $annual = (float) ($plan['price_annual'] ?? 0);
@@ -378,14 +382,14 @@ final class SetupPage
         ];
     }
 
-    /** "QSearch Growth", from the plan's family and tier. */
-    public static function planName(string $family, string $tier): string
+    /** "QSearch Growth", from the plan's family and tier; a custom plan by the name Quissly gave it. */
+    public static function planName(string $family, string $tier, string $name = ''): string
     {
         $families = ['qsearch' => 'QSearch', 'qchat' => 'QChat'];
         $tiers = ['free', 'basic', 'starter', 'growth', 'scale'];
 
         return trim(($families[$family] ?? ucfirst($family)) . ' '
-            . (in_array($tier, $tiers, true) ? self::t('quissly_search.su_tier_' . $tier) : ucfirst($tier)));
+            . ($name !== '' ? $name : (in_array($tier, $tiers, true) ? self::t('quissly_search.su_tier_' . $tier) : ucfirst($tier))));
     }
 
     /** A price as the merchant reads it: "$89", "$75.65". */

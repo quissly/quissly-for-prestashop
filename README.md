@@ -139,7 +139,11 @@ For this the `modules/quissly` folder must be writable by the web server, and th
   counted.
 - Each search tells Quissly `customer:<id>` for a signed-in customer or `guest:<random id>`, plus
   the device type and operating system. Shopping activity sends product ids, quantities, prices
-  and order totals. **No name, email, address or IP address is ever sent.**
+  and order totals. **No shopper's name, email, address or IP address is ever sent.**
+- **Installation notice:** once, when the module is first installed, Quissly is told that your store has
+  it: the store's address, name and contact email, the email of the admin who installed it, the module's, PrestaShop's and
+  PHP's versions, the store's country and language. An update sends nothing.
+  Turning it off and uninstalling it are told the same way.
 - Requests are signed on your server; no key or token ever reaches the browser.
 
 ## Switching off and removing
